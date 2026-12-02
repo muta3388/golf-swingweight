@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173b63">
+<title>ゴルフクラブ スイングバランス計算</title>
+<style>
+:root{color-scheme:light;--navy:#173b63;--blue:#2e6fa8;--pale:#eef5fb;--line:#d5e0ea;--ink:#17212b;--muted:#5c6975;--accent:#c5224e}
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+main{max-width:620px;margin:24px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 28px #173b6310;overflow:hidden}
+header{background:var(--navy);color:#fff;padding:22px 22px 18px}h1{font-size:1.35rem;line-height:1.35;margin:0 0 6px}header p{margin:0;color:#dbe9f5;font-size:.92rem}
+form{padding:20px 22px 16px}.field{margin-bottom:18px}label,.label{display:block;font-weight:700;margin-bottom:7px}.hint{font-size:.85rem;color:var(--muted);margin-top:6px}
+input[type=number]{width:100%;font:inherit;font-size:1.1rem;padding:12px 13px;border:1px solid #9daebb;border-radius:10px;background:white;color:var(--ink)}input:focus{outline:3px solid #2e6fa833;border-color:var(--blue)}
+.units{display:flex;gap:10px}.unit{flex:1;position:relative}.unit input{position:absolute;opacity:0}.unit span{display:block;text-align:center;border:1px solid #aab8c5;border-radius:10px;padding:9px;font-weight:650;cursor:pointer}.unit input:checked+span{border-color:var(--blue);background:var(--pale);color:var(--navy);box-shadow:inset 0 0 0 1px var(--blue)}
+button{width:100%;border:0;border-radius:11px;padding:13px;background:var(--blue);color:#fff;font:inherit;font-weight:750;font-size:1.05rem;cursor:pointer}button:active{transform:translateY(1px)}
+.result{margin:0 22px 20px;padding:18px;background:var(--pale);border:1px solid #c7dced;border-radius:14px;text-align:center}.result-label{font-size:.9rem;color:var(--muted)}.score{font-size:3.2rem;font-weight:800;line-height:1.15;color:var(--accent);margin:3px 0 8px}.result-detail{font-size:.9rem;color:#344553}
+.details{padding:0 22px 20px}.details h2{font-size:1rem;margin:0 0 8px}.formula{background:#f7f9fb;border:1px solid var(--line);padding:12px;border-radius:10px;font-size:.87rem;overflow-wrap:anywhere}.note{font-size:.82rem;color:var(--muted);margin:10px 0 0}.error{display:none;color:#a31636;font-size:.9rem;margin:10px 0 0}.footer{font-size:.78rem;color:var(--muted);text-align:center;margin:12px 4px 0}
+@media(max-width:420px){main{margin:12px auto}.card{border-radius:14px}header,form{padding-left:17px;padding-right:17px}.result{margin-left:17px;margin-right:17px}.details{padding-left:17px;padding-right:17px}.score{font-size:2.9rem}}
+</style>
+</head>
+<body>
+<main>
+<section class="card" aria-labelledby="title">
+<header><h1 id="title">ゴルフクラブ スイングバランス計算</h1><p>クラブ重量と重心位置から、目安のバランスを計算します。</p></header>
+<form id="calcForm">
+<div class="field"><label for="weight">クラブ重量</label><input id="weight" name="weight" type="number" min="1" max="1000" step="0.01" value="334" inputmode="decimal" required><div class="hint">単位：g</div></div>
+<div class="field"><span class="label">グリップエンドから重心まで</span><div class="units" role="radiogroup" aria-label="距離の単位">
+<label class="unit"><input type="radio" name="unit" value="mm" checked><span>mm</span></label>
+<label class="unit"><input type="radio" name="unit" value="in"><span>インチ</span></label>
+</div>
+<div style="margin-top:9px"><input id="balance" name="balance" type="number" min="1" max="2000" step="0.1" value="829" inputmode="decimal" aria-label="グリップエンドから重心までの距離" required></div>
+<div class="hint" id="unitHint">単位：mm</div></div>
+<button type="submit">計算する</button><p class="error" id="error" role="alert"></p>
+</form>
+<div class="result" aria-live="polite"><div class="result-label">計算したスイングバランス</div><div class="score" id="score">D3.5</div><div class="result-detail" id="resultDetail">クラブ重量 334 g ・ 重心位置 829 mm</div></div>
+<div class="details"><h2>計算方法</h2><div class="formula">モーメント = 重量(g) × (重心位置(in) − 14)<br>スイングウェイト点数 = (モーメント − 6050) ÷ 50<br>※重心位置は、グリップエンドから14インチの支点を基準に計算します。</div><p class="note">標準的な14インチ支点による計算上の目安です。専用測定器の値とわずかに差が出る場合があります。</p></div>
+</section>
+<p class="footer">入力した数値はこの端末内で計算し、保存・送信しません。</p>
+</main>
+<script>
+(() => {
+ const form=document.getElementById('calcForm'), weightEl=document.getElementById('weight'), balanceEl=document.getElementById('balance');
+ const scoreEl=document.getElementById('score'), detailEl=document.getElementById('resultDetail'), hintEl=document.getElementById('unitHint'), errorEl=document.getElementById('error');
+ const letters=['A','B','C','D','E','F','G'];
+ const unit=()=>form.elements.unit.value;
+ let previousUnit=unit();
+ const format=(n,d=2)=>Number(n).toFixed(d).replace(/\.?0+$/,'');
+ function updateUnit(){const u=unit(), v=Number(balanceEl.value); if(Number.isFinite(v)&&v>0&&u!==previousUnit) balanceEl.value=u==='mm'?(v*25.4).toFixed(1):(v/25.4).toFixed(2); previousUnit=u; hintEl.textContent='単位：'+(u==='mm'?'mm':'インチ'); balanceEl.step=u==='mm'?'0.1':'0.01'; balanceEl.max=u==='mm'?'2000':'80'; calculate();}
+ function calculate(){
+  const w=Number(weightEl.value), raw=Number(balanceEl.value), u=unit();
+  errorEl.style.display='none';
+  if(!Number.isFinite(w)||!Number.isFinite(raw)||w<=0||raw<=0){errorEl.textContent='重量と距離に正の数値を入力してください。';errorEl.style.display='block';return;}
+  const inches=u==='mm'?raw/25.4:raw;
+  const moment=w*(inches-14);
+  const fromD0=(moment-6050)/50;
+  const total=Math.round((30+fromD0)*2)/2;
+  const index=Math.max(0,Math.min(letters.length*10-0.5,total));
+  const letter=letters[Math.floor(index/10)], decimal=(index%10).toFixed(1);
+  scoreEl.textContent=letter+decimal;
+  detailEl.textContent='クラブ重量 '+format(w)+' g ・ 重心位置 '+format(raw,u==='mm'?1:2)+' '+u;
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();calculate()});
+ form.addEventListener('input',calculate);
+ form.querySelectorAll('input[name="unit"]').forEach(el=>el.addEventListener('change',updateUnit));
+ calculate();
+})();
+</script>
+</body>
+</html>
